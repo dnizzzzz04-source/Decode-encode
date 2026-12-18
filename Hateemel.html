@@ -1,0 +1,399 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Encoder: Base64 / Base32 / Biner / Morse</title>
+<style>
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    background: linear-gradient(135deg, #1a1a2e 0%, #16213e 50%, #0f3460 100%);
+    color: #e0e0e0;
+    min-height: 100vh;
+    padding: 20px;
+    display: flex;
+    justify-content: center;
+    align-items: flex-start;
+  }
+  .container {
+    max-width: 900px;
+    width: 100%;
+    background: rgba(255,255,255,0.05);
+    border-radius: 16px;
+    padding: 24px;
+    box-shadow: 0 8px 32px rgba(0,0,0,0.4);
+    border: 1px solid rgba(255,255,255,0.1);
+  }
+  h1 {
+    font-size: 1.5rem;
+    margin: 0 0 20px;
+    text-align: center;
+    background: linear-gradient(90deg, #4fc3f7, #e91e63);
+    -webkit-background-clip: text;
+    -webkit-text-fill-color: transparent;
+    background-clip: text;
+  }
+  .controls {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 12px;
+    margin-bottom: 16px;
+    justify-content: center;
+  }
+  .segmented {
+    display: inline-flex;
+    background: rgba(0,0,0,0.3);
+    border-radius: 8px;
+    padding: 4px;
+    flex-wrap: wrap;
+  }
+  .segmented button {
+    background: none;
+    border: none;
+    color: #aaa;
+    padding: 8px 14px;
+    border-radius: 6px;
+    cursor: pointer;
+    font-size: 0.9rem;
+    transition: all 0.2s;
+  }
+  .segmented button.active {
+    background: #4fc3f7;
+    color: #000;
+    font-weight: 600;
+  }
+  .panel { margin-bottom: 16px; }
+  label {
+    display: block;
+    font-size: 0.85rem;
+    color: #4fc3f7;
+    margin-bottom: 6px;
+    font-weight: 600;
+    text-transform: uppercase;
+    letter-spacing: 0.5px;
+  }
+  textarea {
+    width: 100%;
+    min-height: 130px;
+    padding: 14px;
+    border-radius: 10px;
+    border: 1px solid rgba(255,255,255,0.15);
+    background: rgba(0,0,0,0.3);
+    color: #e0e0e0;
+    font-family: "SF Mono", Consolas, Monaco, monospace;
+    font-size: 0.9rem;
+    resize: vertical;
+    outline: none;
+    transition: border 0.2s;
+  }
+  textarea:focus { border-color: #4fc3f7; }
+  .actions {
+    display: flex;
+    gap: 10px;
+    flex-wrap: wrap;
+    justify-content: center;
+    margin-top: 16px;
+  }
+  button.action {
+    background: linear-gradient(135deg, #4fc3f7, #29b6f6);
+    color: #000;
+    border: none;
+    padding: 10px 20px;
+    border-radius: 8px;
+    font-weight: 600;
+    cursor: pointer;
+    font-size: 0.9rem;
+    transition: transform 0.15s, box-shadow 0.15s;
+  }
+  button.action:hover { transform: translateY(-2px); box-shadow: 0 4px 12px rgba(79,195,247,0.4); }
+  button.action.secondary {
+    background: rgba(255,255,255,0.1);
+    color: #e0e0e0;
+  }
+  .swap {
+    display: flex;
+    justify-content: center;
+    margin: 8px 0;
+  }
+  .swap button {
+    background: rgba(255,255,255,0.1);
+    border: 1px solid rgba(255,255,255,0.2);
+    color: #4fc3f7;
+    width: 40px;
+    height: 40px;
+    border-radius: 50%;
+    cursor: pointer;
+    font-size: 1.1rem;
+    transition: all 0.2s;
+  }
+  .swap button:hover {
+    background: #4fc3f7;
+    color: #000;
+    transform: rotate(180deg);
+  }
+  .info {
+    text-align: center;
+    font-size: 0.8rem;
+    color: #888;
+    margin-top: 8px;
+  }
+</style>
+</head>
+<body>
+<div class="container">
+  <h1>🔐 Encoder & Decoder</h1>
+
+  <div class="controls">
+    <div class="segmented" id="formatTabs">
+      <button data-format="base64" class="active">Base64</button>
+      <button data-format="base32">Base32</button>
+      <button data-format="binary">Biner</button>
+      <button data-format="morse">Morse</button>
+    </div>
+    <div class="segmented" id="modeTabs">
+      <button data-mode="encode" class="active">Encode</button>
+      <button data-mode="decode">Decode</button>
+    </div>
+  </div>
+
+  <div class="panel">
+    <label id="inputLabel">Input</label>
+    <textarea id="input" placeholder="Ketik teks di sini..."></textarea>
+  </div>
+
+  <div class="swap">
+    <button id="swapBtn" title="Tukar input/output & ganti mode">⇅</button>
+  </div>
+
+  <div class="panel">
+    <label id="outputLabel">Output</label>
+    <textarea id="output" readonly placeholder="Hasil..."></textarea>
+  </div>
+
+  <div class="actions">
+    <button class="action" id="copyBtn">📋 Copy Output</button>
+    <button class="action secondary" id="clearBtn">🗑️ Bersihkan</button>
+  </div>
+
+  <div class="info" id="info">Auto-process aktif</div>
+</div>
+
+<script>
+const B32_ALPHABET = "ABCDEFGHIJKLMNOPQRSTUVWXYZ234567";
+
+// ===== Tabel Morse (ITU) =====
+const MORSE_MAP = {
+  A: ".-",   B: "-...", C: "-.-.", D: "-..",  E: ".",
+  F: "..-.", G: "--.",  H: "....", I: "..",   J: ".---",
+  K: "-.-",  L: ".-..", M: "--",   N: "-.",   O: "---",
+  P: ".--.", Q: "--.-", R: ".-.",  S: "...",  T: "-",
+  U: "..-",  V: "...-", W: ".--",  X: "-..-", Y: "-.--",
+  Z: "--..",
+  "0": "-----", "1": ".----", "2": "..---", "3": "...--", "4": "....-",
+  "5": ".....", "6": "-....", "7": "--...", "8": "---..", "9": "----.",
+  ".": ".-.-.-", ",": "--..--", "?": "..--..", "'": ".----.",
+  "!": "-.-.--", "/": "-..-.",  "(": "-.--.",  ")": "-.--.-",
+  "&": ".-...",  ":": "---...", ";": "-.-.-.", "=": "-...-",
+  "+": ".-.-.",  "-": "-....-", "_": "..--.-", "\"": ".-..-.",
+  "$": "...-..-", "@": ".--.-."
+};
+const MORSE_REVERSE = {};
+for (const [k, v] of Object.entries(MORSE_MAP)) MORSE_REVERSE[v] = k;
+
+const els = {
+  input: document.getElementById("input"),
+  output: document.getElementById("output"),
+  formatTabs: document.getElementById("formatTabs"),
+  modeTabs: document.getElementById("modeTabs"),
+  swapBtn: document.getElementById("swapBtn"),
+  copyBtn: document.getElementById("copyBtn"),
+  clearBtn: document.getElementById("clearBtn"),
+  info: document.getElementById("info"),
+  inputLabel: document.getElementById("inputLabel"),
+  outputLabel: document.getElementById("outputLabel"),
+};
+
+let currentFormat = "base64";
+let currentMode = "encode";
+
+// ===== Base64 =====
+function base64Encode(text) {
+  const bytes = new TextEncoder().encode(text);
+  let bin = "";
+  bytes.forEach(b => bin += String.fromCharCode(b));
+  return btoa(bin);
+}
+function base64Decode(text) {
+  const bin = atob(text.trim());
+  const bytes = new Uint8Array(bin.length);
+  for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+  return new TextDecoder().decode(bytes);
+}
+
+// ===== Base32 (RFC 4648) =====
+function base32Encode(text) {
+  const bytes = new TextEncoder().encode(text);
+  let bits = 0, value = 0, output = "";
+  for (let i = 0; i < bytes.length; i++) {
+    value = (value << 8) | bytes[i];
+    bits += 8;
+    while (bits >= 5) {
+      output += B32_ALPHABET[(value >>> (bits - 5)) & 31];
+      bits -= 5;
+    }
+  }
+  if (bits > 0) output += B32_ALPHABET[(value << (5 - bits)) & 31];
+  while (output.length % 8 !== 0) output += "=";
+  return output;
+}
+function base32Decode(text) {
+  const clean = text.toUpperCase().replace(/\s+/g, "").replace(/=+$/, "");
+  let bits = 0, value = 0, bytes = [];
+  for (let i = 0; i < clean.length; i++) {
+    const idx = B32_ALPHABET.indexOf(clean[i]);
+    if (idx === -1) throw new Error("Karakter tidak valid: " + clean[i]);
+    value = (value << 5) | idx;
+    bits += 5;
+    if (bits >= 8) {
+      bytes.push((value >>> (bits - 8)) & 255);
+      bits -= 8;
+    }
+  }
+  return new TextDecoder().decode(new Uint8Array(bytes));
+}
+
+// ===== Biner =====
+function binaryEncode(text) {
+  const bytes = new TextEncoder().encode(text);
+  return Array.from(bytes).map(b => b.toString(2).padStart(8, "0")).join(" ");
+}
+function binaryDecode(text) {
+  const parts = text.trim().split(/\s+/).filter(Boolean);
+  const bytes = new Uint8Array(parts.length);
+  for (let i = 0; i < parts.length; i++) {
+    if (!/^[01]{1,8}$/.test(parts[i])) throw new Error("Biner tidak valid: " + parts[i]);
+    bytes[i] = parseInt(parts[i], 2);
+  }
+  return new TextDecoder().decode(bytes);
+}
+
+// ===== Morse =====
+// Format: huruf dipisah " ", kata dipisah " / "
+function morseEncode(text) {
+  const words = text.trim().split(/\s+/).filter(Boolean);
+  return words.map(word =>
+    word.split("").map(ch => {
+      const up = ch.toUpperCase();
+      if (!MORSE_MAP[up]) throw new Error("Karakter tidak didukung Morse: '" + ch + "'");
+      return MORSE_MAP[up];
+    }).join(" ")
+  ).join(" / ");
+}
+function morseDecode(text) {
+  const normalized = text.trim().replace(/\r?\n/g, " / ").replace(/\s+/g, " ");
+  if (!normalized) return "";
+  return normalized.split(/\s*\/\s*/).map(word =>
+    word.split(" ").filter(Boolean).map(code => {
+      if (!MORSE_REVERSE[code]) throw new Error("Kode Morse tidak valid: " + code);
+      return MORSE_REVERSE[code];
+    }).join("")
+  ).join(" ");
+}
+
+const codecs = {
+  base64: { encode: base64Encode, decode: base64Decode, name: "Base64" },
+  base32: { encode: base32Encode, decode: base32Decode, name: "Base32" },
+  binary: { encode: binaryEncode, decode: binaryDecode, name: "Biner" },
+  morse:  { encode: morseEncode,  decode: morseDecode,  name: "Morse"  },
+};
+
+function process() {
+  const input = els.input.value;
+  const codec = codecs[currentFormat];
+  try {
+    if (!input) {
+      els.output.value = "";
+      els.info.textContent = "Auto-process aktif";
+      els.info.style.color = "#888";
+      return;
+    }
+    const result = currentMode === "encode"
+      ? codec.encode(input)
+      : codec.decode(input);
+    els.output.value = result;
+    els.info.textContent = `✓ ${codec.name} ${currentMode} berhasil`;
+    els.info.style.color = "#4fc3f7";
+  } catch (e) {
+    els.output.value = "";
+    els.info.textContent = `✗ Error: ${e.message}`;
+    els.info.style.color = "#ff6b6b";
+  }
+}
+
+function updateLabels() {
+  const codec = codecs[currentFormat];
+  els.inputLabel.textContent = currentMode === "encode"
+    ? "Input (Teks Biasa)"
+    : `Input (${codec.name})`;
+  els.outputLabel.textContent = currentMode === "encode"
+    ? `Output (${codec.name})`
+    : "Output (Teks Biasa)";
+}
+
+els.formatTabs.addEventListener("click", e => {
+  const btn = e.target.closest("button");
+  if (!btn) return;
+  currentFormat = btn.dataset.format;
+  els.formatTabs.querySelectorAll("button").forEach(b => b.classList.toggle("active", b === btn));
+  updateLabels();
+  process();
+});
+
+els.modeTabs.addEventListener("click", e => {
+  const btn = e.target.closest("button");
+  if (!btn) return;
+  currentMode = btn.dataset.mode;
+  els.modeTabs.querySelectorAll("button").forEach(b => b.classList.toggle("active", b === btn));
+  updateLabels();
+  process();
+});
+
+els.swapBtn.addEventListener("click", () => {
+  const out = els.output.value;
+  currentMode = currentMode === "encode" ? "decode" : "encode";
+  els.modeTabs.querySelectorAll("button").forEach(b => {
+    b.classList.toggle("active", b.dataset.mode === currentMode);
+  });
+  els.input.value = out;
+  updateLabels();
+  process();
+});
+
+els.input.addEventListener("input", process);
+
+els.copyBtn.addEventListener("click", async () => {
+  if (!els.output.value) return;
+  try {
+    await navigator.clipboard.writeText(els.output.value);
+    els.copyBtn.textContent = "✓ Copied!";
+    setTimeout(() => els.copyBtn.textContent = "📋 Copy Output", 1500);
+  } catch (e) {
+    els.output.select();
+    document.execCommand("copy");
+  }
+});
+
+els.clearBtn.addEventListener("click", () => {
+  els.input.value = "";
+  els.output.value = "";
+  els.info.textContent = "Auto-process aktif";
+  els.info.style.color = "#888";
+  els.input.focus();
+});
+
+updateLabels();
+</script>
+</body>
+</html>
